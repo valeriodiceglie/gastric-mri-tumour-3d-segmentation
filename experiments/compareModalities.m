@@ -4,7 +4,8 @@ function compareModalities()
 %   filtro gaussiano, poi
 %     CNR          contrasto tra tumore e anello di tessuto a 2-8 mm attorno (segno = polarita')
 %     Dice Otsu    region growing dal seme con la soglia di Otsu
-%     Dice oracolo miglior Dice su 46 soglie: limite superiore di una soglia unica
+%     Dice a soglia ottima  miglior Dice su 46 soglie, scelta per paziente con la maschera esperta
+%                  (come l'optimal image scale di Arbelaez et al. 2011): limite superiore di una soglia unica
 %   Uscite: results/compareModalities/per_patient.csv, boxplots.png
 T = readCases('manifest/dev_cases.csv');
 outDir = 'results/compareModalities'; [~, ~] = mkdir(outDir);
@@ -24,17 +25,17 @@ for mo = unique(T.modality, 'stable')'
         px = @(mm) max(round(mm / c.sp(1)), 1);
         ring = imdilate(ref, strel('disk', px(RING_MM(2)))) & ~imdilate(ref, strel('disk', px(RING_MM(1))));
         cnr = (mean(rn(ref)) - mean(rn(ring))) / (std(rn(ring)) + eps);
-        % Dice con Otsu e con la soglia oracolo, per tumore chiaro e scuro
-        t = graythresh(rn); dOtsu = [0 0]; dOracle = [0 0]; pols = ["bright", "dark"];
+        % Dice con Otsu e con la soglia ottima, per tumore chiaro e scuro
+        t = graythresh(rn); dOtsu = [0 0]; dOpt = [0 0]; pols = ["bright", "dark"];
         for p = 1:2
             dOtsu(p) = diceCoef(regionGrow(rn, s, t, pols(p), px(3)), ref);
             for q = linspace(0.05, 0.95, 46)
-                dOracle(p) = max(dOracle(p), diceCoef(regionGrow(rn, s, q, pols(p), px(3)), ref));
+                dOpt(p) = max(dOpt(p), diceCoef(regionGrow(rn, s, q, pols(p), px(3)), ref));
             end
         end
-        res = [res; table(c.id, mo, c.k, cnr, t, dOtsu(1), dOtsu(2), dOracle(1), dOracle(2), 'VariableNames', ...
+        res = [res; table(c.id, mo, c.k, cnr, t, dOtsu(1), dOtsu(2), dOpt(1), dOpt(2), 'VariableNames', ...
             {'patient', 'modality', 'slice', 'cnr', 'otsu_t', 'dice_otsu_bright', 'dice_otsu_dark', ...
-             'dice_oracle_bright', 'dice_oracle_dark'})]; %#ok<AGROW>
+             'dice_opt_bright', 'dice_opt_dark'})]; %#ok<AGROW>
     end
 end
 writetable(res, fullfile(outDir, 'per_patient.csv'));
@@ -42,8 +43,8 @@ writetable(res, fullfile(outDir, 'per_patient.csv'));
 %% Sintesi per sequenza: polarita' = segno del CNR mediano
 for mo = unique(res.modality, 'stable')'
     x = res(res.modality == mo, :); pol = "bright"; if median(x.cnr) < 0, pol = "dark"; end
-    fprintf('%-6s polarita'' %-6s CNR med %.2f | Dice Otsu med %.3f | Dice oracolo med %.3f\n', mo, pol, ...
-        median(x.cnr), median(x.("dice_otsu_" + pol)), median(x.("dice_oracle_" + pol)));
+    fprintf('%-6s polarita'' %-6s CNR med %.2f | Dice Otsu med %.3f | Dice soglia ottima med %.3f\n', mo, pol, ...
+        median(x.cnr), median(x.("dice_otsu_" + pol)), median(x.("dice_opt_" + pol)));
 end
 f = figure('Visible', 'off'); theme(f, 'light');
 boxchart(categorical(res.modality), res.cnr); yline(0, ':'); ylabel('CNR (tumour vs 2-8 mm ring)');
