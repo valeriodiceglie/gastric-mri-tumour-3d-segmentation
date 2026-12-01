@@ -102,15 +102,12 @@ The parameters of the method are in `src/methodConfig.m`. The experiments called
 
 | Experiment | Question |
 |---|---|
-| `checkDataset` | are the development cases readable and consistent? |
 | `compareModalities` | which sequence to use: V, T2_FS or ADC? |
 | `tuneStartSlice` | which threshold and morphology on the start slice, with one seed? |
 | `tuneMultiSeed` | does one seed per piece of the tumour help? |
 | `tunePropagation` | how to propagate the mask between slices (unconstrained and constrained)? |
-| `tuneThicknessStop` | can the wall thickness stop the propagation? (no) |
 | `ablationRobustness` | how much does each step contribute, and how robust is the method? |
-| `analyzeTest` | results on the test set: subgroups, along the tumour, volumes |
-| `analyzeSeedFallback` | final method with and without the rule for seeds on dark pixels |
+| `analyzeTest` | results on the test set: along the tumour, pixel size, volumes |
 | `renderTestCases3D`, `plotPipelineSteps` | figures of the report |
 
 ## Repository structure

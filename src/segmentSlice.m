@@ -12,10 +12,9 @@ function [mask, box, steps] = segmentSlice(I2, seeds, sp, P)
 %     roiMM          lato della ROI quadrata (mm); con piu' semi copre tutti i semi + roiMM/2 per lato
 %     sigmaMM        sigma del filtro gaussiano (mm; 0 = nessun filtro)
 %     method         'otsu' (soglia globale nella ROI) | 'adaptive' (media e dev. std. vicino ai semi)
-%     sided, k       solo 'adaptive': 'one' = pixel non piu' scuri di media - k dev. std. (tumore
-%                    chiaro; il contrario se scuro), 'two' = pixel entro media +- k dev. std.
+%     sided, k       solo 'adaptive': 'one' = pixel non piu' scuri di media - k dev. std. (il
+%                    tumore e' chiaro in V), 'two' = pixel entro media +- k dev. std.
 %     seedRadiusMM   raggio dell'intorno dei semi da cui si stimano media e dev. std. (mm)
-%     polarity       +1 tumore chiaro (V), -1 tumore scuro (ADC)
 %     openMM         raggio dell'apertura (mm; 0 = non applicata)
 %     closeMM        raggio della chiusura (mm; 0 = non applicata)
 %     fill           riempimento dei buchi (true/false)
@@ -84,7 +83,7 @@ function M = thresholdMask(rn, seedIm, P, pxmm, useRegion)
     switch P.method
         case 'otsu'
             t = graythresh(rn);
-            if P.polarity > 0, M = rn > t; else, M = rn < t; end
+            M = rn > t;
         case 'adaptive'
             if useRegion
                 nb = seedIm;
@@ -95,10 +94,8 @@ function M = thresholdMask(rn, seedIm, P, pxmm, useRegion)
             mu = mean(rn(nb)); sd = max(std(rn(nb)), 0.01);
             if strcmp(P.sided, 'two')
                 M = abs(rn - mu) <= P.k * sd;
-            elseif P.polarity > 0
-                M = rn >= mu - P.k * sd;          % tumore chiaro: tutto cio' che non e' piu' scuro
             else
-                M = rn <= mu + P.k * sd;          % tumore scuro: tutto cio' che non e' piu' chiaro
+                M = rn >= mu - P.k * sd;          % tumore chiaro: tutto cio' che non e' piu' scuro
             end
     end
 end

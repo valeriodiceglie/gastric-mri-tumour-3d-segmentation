@@ -20,8 +20,6 @@ function M3 = propagateVolume(I, sp, k0, seeds0, P, Q)
 %                     alla maschera precedente si stringe finche' rientra (Inf = spento)
 %     roiFollow       true = la ROI copre la maschera precedente + roiMarginMM per lato
 %     minRelArea      arresto: area sotto questa frazione dell'area massima raggiunta (0 = spento)
-%     minThickMM      arresto: spessore sotto questa soglia (wallThickness; 0 = spento)
-%     thickStat       statistica dello spessore: 'max' | 'skel'
 %   M3     : maschera 3D logica
     Q = withDefaults(Q);
     pxmm = mean(sp(1:2)); nz = size(I, 3);
@@ -64,7 +62,6 @@ function M3 = propagateVolume(I, sp, k0, seeds0, P, Q)
             % ---- criteri di arresto ----
             if nnz(m) * sp(1) * sp(2) < Q.minAreaMM2, break; end
             if nnz(m) < Q.minRelArea * aMax, break; end
-            if Q.minThickMM > 0 && wallThickness(m, pxmm, Q.thickStat) < Q.minThickMM, break; end
             if Q.minOverlap > 0 && diceCoef(m, prev) < Q.minOverlap, break; end
             M3(:, :, k) = m; prev = m; aMax = max(aMax, nnz(m));
             k = k + dir;
@@ -74,8 +71,7 @@ end
 
 function Q = withDefaults(Q)
 % Campi opzionali mancanti: criterio spento.
-    d = struct('maxGrowth', Inf, 'roiFollow', false, 'roiMarginMM', 20, 'minRelArea', 0, ...
-               'minThickMM', 0, 'thickStat', 'max');
+    d = struct('maxGrowth', Inf, 'roiFollow', false, 'roiMarginMM', 20, 'minRelArea', 0);
     for f = fieldnames(d)'
         if ~isfield(Q, f{1}), Q.(f{1}) = d.(f{1}); end
     end
