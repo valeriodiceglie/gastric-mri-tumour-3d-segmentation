@@ -43,7 +43,7 @@ The full report is [`report.pdf`](report.pdf).
 ## Requirements
 
 - MATLAB (developed with R2026b) with the Image Processing Toolbox. The Statistics and Machine Learning
-  Toolbox is not needed: the bootstrap and the Wilcoxon test are implemented in `src/`.
+  Toolbox is not needed: the bootstrap is implemented in `src/`.
 - Python 3 with the packages in [`python_tools/requirements.txt`](python_tools/requirements.txt), only to
   extract the data from the archive.
 
@@ -116,7 +116,7 @@ The parameters of the method are in `src/methodConfig.m`. The experiments called
 main.m, checkPipeline.m   full run and quick check
 demo.m                    interactive demo of the method on one patient
 src/                      the method (segmentCase, segmentSlice, propagateVolume, methodConfig, ...)
-                          and the shared tools (metrics, bootstrap, Wilcoxon test, I/O, figures)
+                          and the shared tools (metrics, bootstrap, I/O, figures)
 experiments/              one experiment per file, run by main.m
 python_tools/             data preparation only: extraction from the archive, manifest, initial split
 manifest/                 split used in the report and list of the files in the archive

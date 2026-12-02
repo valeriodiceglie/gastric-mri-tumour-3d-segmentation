@@ -4,7 +4,7 @@ function ablationRobustness(split)
 %   1) Ablazioni: i passi si aggiungono uno alla volta e si misura il Dice per volume:
 %        1 Otsu, un seme, solo slice di partenza   2 + soglia adattiva   3 + morfologia
 %        4 + piu' semi   5 + propagazione senza vincoli   6 + propagazione con vincoli (metodo finale)
-%      con IC 95% della mediana (bootstrap) e Wilcoxon appaiato contro il passo precedente.
+%      con IC 95% della mediana (bootstrap).
 %   2) Robustezza: slice di partenza spostata di -5..+5 (semi dall'esperto su quella slice);
 %      semi spostati di 2, 4, 6 mm nelle quattro direzioni (media sulle direzioni).
 %   3) Casi di errore: slice segmentate dove l'esperto non vede tumore.
@@ -69,14 +69,13 @@ for i = 1:n
     fprintf('%s %d/%d  Dice3D finale %.3f  (%.0f s)\n', T.patient_id(i), i, n, A(i, 6), toc);
 end
 
-%% Riepilogo delle ablazioni: bootstrap e Wilcoxon appaiato (ogni passo contro il precedente)
-ci = zeros(numel(variants), 2); pw = nan(numel(variants), 1);
+%% Riepilogo delle ablazioni: mediana con IC 95% (bootstrap)
+ci = zeros(numel(variants), 2);
 for v = 1:numel(variants)
     ci(v, :) = bootMedianCI(A(:, v));
-    if v > 1, pw(v) = wilcoxonSignedRank(A(:, v) - A(:, v - 1)); end
 end
-Sab = table(variants, median(A)', ci(:, 1), ci(:, 2), mean(A)', mean(A < 0.1)', pw, 'VariableNames', ...
-    {'variante', 'dice3d_median', 'ci95_basso', 'ci95_alto', 'dice3d_mean', 'quota_fallimenti', 'p_wilcoxon_vs_precedente'});
+Sab = table(variants, median(A)', ci(:, 1), ci(:, 2), mean(A)', mean(A < 0.1)', 'VariableNames', ...
+    {'variante', 'dice3d_median', 'ci95_basso', 'ci95_alto', 'dice3d_mean', 'quota_fallimenti'});
 writetable(Sab, fullfile(outDir, 'ablation_summary.csv'));
 writetable([table(T.patient_id, 'VariableNames', {'patient_id'}), array2table([A A2d nTumor nFP], 'VariableNames', ...
     cellstr(["v" + (1:numel(variants)), "dice2d_start_v" + (1:4), "slice_tumore", "slice_fp_finale"]))], ...
