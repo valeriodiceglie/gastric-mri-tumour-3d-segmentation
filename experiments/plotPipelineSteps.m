@@ -33,7 +33,7 @@ plot(seeds(:, 1) - rr(1) + 1, seeds(:, 2) - qq(1) + 1, 'y+', 'MarkerSize', 9, 'L
 title('start slice, 60 mm ROI, seeds');
 panel(tl, steps.roi, s, 'normalised + Gaussian');
 panel(tl, steps.threshold, s, 'adaptive threshold');
-panel(tl, steps.grown, s, 'region growing');
+panel(tl, steps.grown + 0.4 * (steps.threshold & ~steps.grown), s, 'region growing (grey: discarded)');
 nexttile(tl); imshow(mat2gray(c.img(r, q)'), []); hold on;
 visboundaries(c.ref(r, q)', 'Color', 'r', 'LineWidth', 0.8); visboundaries(mask(r, q)', 'Color', 'g', 'LineWidth', 0.8);
 title(sprintf('opening + filling, Dice %.2f', diceCoef(mask, c.ref)));
@@ -67,9 +67,10 @@ nexttile(tl); show(); hold on; visboundaries(marker(r, q)', 'Color', 'c', 'LineW
 title('marker: M_{k_0} eroded by 1 mm');
 nexttile(tl); show(); hold on; visboundaries(cand(r, q)', 'Color', 'm', 'LineWidth', 0.8);
 title('same steps from the marker');
-nexttile(tl); show(); hold on; visboundaries(band(r, q)', 'Color', 'y', 'LineStyle', '--', 'LineWidth', 0.8);
+nexttile(tl); show(); hold on;                               % limite di 1 mm in giallo pieno, senza bordo bianco
+visboundaries(band(r, q)', 'Color', 'y', 'LineWidth', 1.2, 'EnhanceVisibility', false);
 visboundaries(cand(r, q)' & band(r, q)', 'Color', 'g', 'LineWidth', 0.8);
-title('kept within 1 mm of M_{k_0}');
+title('kept within 1 mm of M_{k_0} (yellow: limit)');
 nexttile(tl); show(); hold on;
 visboundaries(S(r, q, k1)', 'Color', 'r', 'LineWidth', 0.8); visboundaries(M3(r, q, k1)', 'Color', 'g', 'LineWidth', 0.8);
 title(sprintf('accepted M_{k_0+1}, Dice %.2f', diceCoef(M3(:, :, k1), S(:, :, k1))));

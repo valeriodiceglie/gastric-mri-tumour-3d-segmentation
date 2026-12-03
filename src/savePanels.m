@@ -7,6 +7,9 @@ function savePanels(f, stem)
     ax = flip(findobj(f, 'Type', 'axes'));
     for i = 1:numel(ax)
         title(ax(i), '');
-        exportgraphics(ax(i), sprintf('%s_%d.png', stem, i), 'Resolution', 200);
+        % margine solo per i grafici: senza, il ritaglio stretto taglia l'etichetta dell'asse x negli
+        % assi quadrati; le immagini restano senza bordo
+        pad = {}; if ~isempty(ax(i).XLabel.String), pad = {'Padding', 8}; end
+        exportgraphics(ax(i), sprintf('%s_%d.png', stem, i), 'Resolution', 200, pad{:});
     end
 end

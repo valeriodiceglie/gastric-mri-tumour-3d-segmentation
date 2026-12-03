@@ -48,6 +48,7 @@ for mo = unique(res.modality, 'stable')'
 end
 f = figure('Visible', 'off'); theme(f, 'light');
 boxchart(categorical(res.modality), res.cnr); yline(0, ':'); ylabel('CNR (tumour vs 2-8 mm ring)');
+set(gca, 'TickLabelInterpreter', 'none');                    % "T2_FS" senza pedice TeX
 exportgraphics(f, fullfile(outDir, 'boxplots.png')); close(f);
 end
 
