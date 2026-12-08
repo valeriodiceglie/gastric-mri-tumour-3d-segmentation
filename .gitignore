@@ -10,10 +10,6 @@ manifest/manifest_patients.csv
 manifest/split.csv
 manifest/*_cases.csv
 
-# internal working notes
-CLAUDE.md
-docs/roadmap.md
-
 # MATLAB and Python
 *.asv
 *.mex*
