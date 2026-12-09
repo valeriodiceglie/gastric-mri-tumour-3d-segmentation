@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-build_manifest.py  Manifest dei 500 pazienti (primo passo della preparazione dei dati).
-Legge GCM2025.zip SENZA estrarlo e produce due CSV in manifest/:
-  - manifest_modalities.csv : una riga per (paziente, modalita') con stato, anomalie,
-                              header (dimensioni, spaziatura, orientamento) e statistiche della maschera
-  - manifest_patients.csv   : una riga per paziente, con i dati clinici dell'Excel e
-                              il flag di idoneita' (V, T2_FS e ADC tutte regolari)
-Uso: python build_manifest.py <GCM2025.zip> <cartella_manifest>
+build_manifest.py  Manifest of the 500 patients (first data-preparation step).
+Reads GCM2025.zip without extracting it and writes two CSV files to the manifest folder:
+  - manifest_modalities.csv : one row per (patient, sequence) with status, anomalies,
+                              header (shape, spacing, orientation) and mask statistics
+  - manifest_patients.csv   : one row per patient, with the clinical data of the Excel file and
+                              the eligibility flag (V, T2_FS and ADC all regular)
+Usage: python build_manifest.py <GCM2025.zip> <manifest_folder>
 """
 import sys, gzip, zipfile, collections, re
 import numpy as np, pandas as pd, nibabel as nib
 
 ZIP, OUT = sys.argv[1], sys.argv[2]
-CORE = ['V', 'T2_FS', 'ADC']          # modalita' presenti in tutti i 500 pazienti
+CORE = ['V', 'T2_FS', 'ADC']          # sequences present in all 500 patients
 zf = zipfile.ZipFile(ZIP)
 
-# ---- 1. raggruppa i file per paziente/modalita' ------------------------------------------
+# ---- 1. group the files by patient and sequence -----------------------------------------
 entries = collections.defaultdict(lambda: collections.defaultdict(list))
 nested = set()
 for zi in zf.infolist():
@@ -24,14 +24,14 @@ for zi in zf.infolist():
     parts = zi.filename.split('/')
     name = parts[-1]
     if parts[0] != 'data' or '__MACOSX' in parts or name.startswith('._'):
-        continue                        # file di sistema macOS: ignorati
-    if len(parts) == 4:                 # data/<paziente>/<modalita'>/<file>
+        continue                        # skip macOS metadata files
+    if len(parts) == 4:                 # data/<patient>/<sequence>/<file>
         entries[parts[1]][parts[2]].append(zi)
-    elif len(parts) == 5:               # data/<A>/<paziente>/<modalita'>/<file>: copia annidata
+    elif len(parts) == 5:               # data/<A>/<patient>/<sequence>/<file>: nested copy
         nested.add(parts[2])
 
 def resolve(pid, zis):
-    """Stato della coppia (volume, maschera): ok | ok_extra | irregular."""
+    """Status of the (volume, mask) pair: ok | ok_extra | irregular."""
     names = {z.filename.split('/')[-1]: z for z in zis}
     img_n, seg_n = f'{pid}.nii.gz', f'{pid}seg.nii.gz'
     if img_n in names and seg_n in names:
@@ -80,7 +80,7 @@ for n, pid in enumerate(sorted(entries)):
                              centroid_y=round(float(c1.mean()), 2),
                              eq_diam_mm=round(float(np.sqrt(4 * a_mm2 / np.pi)), 2),
                              volume_mm3=round(float(m.sum()) * sp[0] * sp[1] * sp[2], 1))
-            except Exception as e:                      # file illeggibile: lo si segnala
+            except Exception as e:                      # unreadable file: flag it
                 r['status'] = 'irregular'
                 r['issues'] = (r['issues'] + ';' if r['issues'] else '') + f'errore_lettura:{type(e).__name__}'
         rows.append(r)
@@ -89,7 +89,7 @@ for n, pid in enumerate(sorted(entries)):
 
 mod = pd.DataFrame(rows)
 
-# ---- 2. idoneita' per paziente -----------------------------------------------------------
+# ---- 2. eligibility per patient ---------------------------------------------------------
 def eligible(g):
     d = g[g.modality.isin(CORE)].set_index('modality')
     if not all(m in d.index for m in CORE):
@@ -98,7 +98,7 @@ def eligible(g):
         x = d.loc[m]
         if x.status != 'ok' or not bool(x.get('same_grid', False)):
             return False
-        if str(x.get('seg_labels', '')) not in ('0|1', '1'):      # maschera binaria
+        if str(x.get('seg_labels', '')) not in ('0|1', '1'):      # binary mask
             return False
         if not (x.get('tumor_voxels', 0) > 0):
             return False
@@ -109,7 +109,7 @@ pat['eligible'] = [eligible(mod[mod.patient_id == p]) for p in pat.patient_id]
 pat['n_modalities'] = [mod[mod.patient_id == p].shape[0] for p in pat.patient_id]
 pat['has_nested_copy'] = pat.patient_id.isin(nested)
 
-# ---- 3. dati clinici dall'Excel (intestazioni in cinese, rinominate per posizione) --------
+# ---- 3. clinical data from the Excel file (Chinese headers, renamed by position) ---------
 with zf.open('GCM2025.xlsx') as f:
     x = pd.read_excel(f)
 x.columns = ['patient_id_int', 'mri_date', 'CEA_ng_ml', 'CA125_U_ml', 'CA19_9_U_ml', 'max_thickness_mm']
@@ -124,7 +124,7 @@ pat = pat.merge(x.drop(columns='patient_id_int'), on='patient_id', how='left')
 mod.to_csv(f'{OUT}/manifest_modalities.csv', index=False)
 pat.to_csv(f'{OUT}/manifest_patients.csv', index=False)
 
-# ---- 4. riepilogo a video -------------------------------------------------------------------
+# ---- 4. printed summary -------------------------------------------------------------------
 print('\n== RIEPILOGO ==')
 print('pazienti:', len(pat), '| idonei (V, T2_FS e ADC regolari):', int(pat.eligible.sum()))
 print('stato per modalita\':'); print(mod.groupby(['modality', 'status']).size().unstack(fill_value=0).to_string())

@@ -1,7 +1,7 @@
 function T = readCases(csvPath)
-%READCASES Legge manifest/<split>_cases.csv con separatore virgola e tutte le colonne come testo
-%   (gli ID paziente hanno zeri iniziali che una lettura numerica perderebbe).
-    opts = detectImportOptions(csvPath, 'Delimiter', ',', 'FileType', 'text');
-    opts = setvartype(opts, 'string');
+%READCASES Read a case list (manifest/<split>_cases.csv) with every column as text,
+%   so that patient IDs keep their leading zeros.
+    opts = detectImportOptions(csvPath, 'Delimiter', ',', 'FileType', 'text'); % read the columns of the CSV
+    opts = setvartype(opts, 'string'); % all text: 0001498199 must not become 1498199
     T = readtable(csvPath, opts);
 end

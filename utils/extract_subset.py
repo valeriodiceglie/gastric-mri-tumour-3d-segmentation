@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-extract_subset.py  Estrazione dallo zip di un sottoinsieme di pazienti e modalita'.
-Copia dallo zip SOLO i file richiesti, con nomi normalizzati:
-   data/<split>/<paziente>/<MODALITA>_img.nii.gz   e   <MODALITA>_seg.nii.gz
-Scrive anche manifest/<split>_cases.csv con i percorsi relativi (letto dagli script MATLAB).
-Uso: python extract_subset.py <GCM2025.zip> <cartella_progetto> <split> <modalita,separate,da,virgola> [file_split colonna da a]
-Esempio: python extract_subset.py ../../GCM2025.zip .. dev V,T2_FS,ADC
-Set test (474 pazienti), a blocchi di pazienti:
+extract_subset.py  Extract a subset of patients and sequences from the archive.
+Copies only the requested files, with normalised names:
+   data/<split>/<patient>/<SEQUENCE>_img.nii.gz   and   <SEQUENCE>_seg.nii.gz
+Also writes manifest/<split>_cases.csv with the relative paths (read by MATLAB).
+Files already copied are skipped, so the script can be re-run until it completes.
+Usage: python extract_subset.py <GCM2025.zip> <project_folder> <split> <comma,separated,sequences> [split_file column first last]
+Example: python extract_subset.py ../GCM2025.zip . dev V,T2_FS,ADC manifest/split_final.csv split_final
+Test set (474 patients) in blocks:
          python extract_subset.py ../GCM2025.zip . test V manifest/split_final.csv split_final 0 120
 """
 import sys, os, zipfile, pandas as pd
@@ -31,7 +32,7 @@ for r in sel.itertuples():
     rows.append(dict(patient_id=r.patient_id, modality=r.modality,
                      img=f'data/{SPLIT}/{r.patient_id}/{r.modality}_img.nii.gz',
                      seg=f'data/{SPLIT}/{r.patient_id}/{r.modality}_seg.nii.gz'))
-# il file dei casi elenca sempre TUTTI i pazienti dello split (anche se si estrae a blocchi)
+# the case list always holds every patient of the split, even when extracting in blocks
 c = pd.DataFrame([dict(patient_id=p, modality=mo, img=f'data/{SPLIT}/{p}/{mo}_img.nii.gz', seg=f'data/{SPLIT}/{p}/{mo}_seg.nii.gz')
                   for p in ALL_IDS for mo in MODS]).sort_values(['patient_id', 'modality'])
 c.to_csv(f'{PROJ}/manifest/{SPLIT}_cases.csv', index=False)

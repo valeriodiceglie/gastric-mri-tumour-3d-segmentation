@@ -1,16 +1,16 @@
 function C = loadStartSlices(T, modality)
-%LOADSTARTSLICES Slice di partenza (area massima della maschera esperta) di ogni paziente.
-%   T        : tabella dei casi (readCases)
-%   modality : "V", "T2_FS" o "ADC"
-%   C(i)     : id, img (slice 2D), ref (maschera esperta sulla slice), sp [sx sy] (mm),
-%              k (indice della slice), seed (un seme al centro della maschera, centroidSeed)
-%   Pazienti in ordine di ID.
-    T = sortrows(T(T.modality == modality, :), 'patient_id');
-    for i = height(T):-1:1
+%LOADSTARTSLICES Start slice (largest expert-mask area) of every patient.
+%   T        : case table (readCases)
+%   modality : "V", "T2_FS" or "ADC"
+%   C(i)     : id, img (2D slice), ref (expert mask on the slice), sp [sx sy] (mm),
+%              k (slice index), seed (one seed at the centre of the mask, centroidSeed)
+%   Patients sorted by ID.
+    T = sortrows(T(T.modality == modality, :), 'patient_id'); % keep one sequence, order by patient
+    for i = height(T):-1:1 % backwards: C gets its final size at once
         [I, S, sp] = readCase(T.img(i), T.seg(i));
-        [~, k] = max(squeeze(sum(S, [1 2])));
+        [~, k] = max(squeeze(sum(S, [1 2]))); % slice with the most mask pixels
         C(i) = struct('id', T.patient_id(i), 'img', I(:, :, k), 'ref', S(:, :, k), 'sp', sp(1:2), ...
                       'k', k, 'seed', centroidSeed(S(:, :, k)));
     end
-    C = C(:);
+    C = C(:); % column vector
 end

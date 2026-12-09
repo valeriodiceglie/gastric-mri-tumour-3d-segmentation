@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-make_split.py  Split iniziale dev/test stratificato per volume del tumore.
-Assegna i pazienti idonei a: dev (20), test (40), unused (gli altri).
-- stratificato per terzili del volume del tumore (maschera V), per avere tumori piccoli, medi e grandi
-  in ogni gruppo;
-- seed fisso: lo split e' riproducibile;
-- il gruppo test non si guarda durante la taratura: serve solo per la valutazione finale.
-  (Lo split usato alla fine, con test = tutti gli altri idonei, e' manifest/split_final.csv.)
-Uso: python make_split.py <cartella_manifest> [seed]
+make_split.py  Initial development/test split, stratified by tumour volume.
+Assigns the eligible patients to dev (20), test (40) or unused (the others):
+- stratified by tercile of the tumour volume (V mask), so each group has small, medium and large tumours;
+- fixed random seed: the split is reproducible;
+- the test group is never used for tuning, only for the final evaluation.
+  (The split used in the end, with test = all other eligible patients, is manifest/split_final.csv.)
+Usage: python make_split.py <manifest_folder> [seed]
 """
 import sys, numpy as np, pandas as pd
 OUT = sys.argv[1]; SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 42
@@ -20,7 +19,7 @@ el = p[p.eligible].copy()
 el['tercile'] = pd.qcut(el.volume_V_mm3, 3, labels=['piccolo', 'medio', 'grande']).astype(str)
 rng = np.random.default_rng(SEED)
 split = {pid: 'unused' for pid in p.patient_id}
-def alloc(n):                       # ripartisce n il piu' equamente possibile sui 3 terzili
+def alloc(n):                       # split n as evenly as possible over the 3 terciles
     base = [n // 3] * 3
     for i in range(n - sum(base)): base[i] += 1
     return dict(zip(['piccolo', 'medio', 'grande'], base))

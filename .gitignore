@@ -23,3 +23,10 @@ desktop.ini
 
 # exam presentation (not published for now)
 presentation/
+
+# dataset archive (12.5 GB, read only)
+GCM2025.zip
+
+# Python virtual environment and caches
+.venv/
+__pycache__/

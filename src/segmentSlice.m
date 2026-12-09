@@ -1,126 +1,78 @@
 function [mask, box, steps] = segmentSlice(I2, seeds, sp, P)
-%SEGMENTSLICE Segmenta il tumore su una slice a partire dai semi (region growing).
-%   Passi: ROI attorno ai semi -> normalizzazione (percentili 1-99) -> filtro gaussiano ->
-%   soglia (Otsu, o adattiva attorno ai semi) -> region growing dai semi -> apertura ->
-%   chiusura e riempimento dei buchi.
+%SEGMENTSLICE Seeded segmentation of the tumour on one slice (region growing).
+%   Steps: ROI around the seeds -> contrast stretching (1st-99th percentile) -> Gaussian filter ->
+%   threshold (Otsu, or adaptive around the seeds) -> region growing from the seeds -> opening ->
+%   closing and hole filling. Each step is a function: normalizeROI, thresholdMask, fallbackSeeds,
+%   imreconstruct (region growing), openRegion, imfill.
 %
-%   I2    : slice 2D (double)
-%   seeds : N x 2 [riga colonna] dei semi, dentro il tumore; oppure una maschera logica grande
-%           come I2 (propagazione: la regione fa da seme e da campione di intensita')
-%   sp    : spaziatura [sx sy] (mm)
-%   P     : parametri (valori finali in methodConfig)
-%     roiMM          lato della ROI quadrata (mm); con piu' semi copre tutti i semi + roiMM/2 per lato
-%     sigmaMM        sigma del filtro gaussiano (mm; 0 = nessun filtro)
-%     method         'otsu' (soglia globale nella ROI) | 'adaptive' (media e dev. std. vicino ai semi)
-%     sided, k       solo 'adaptive': 'one' = pixel non piu' scuri di media - k dev. std. (il
-%                    tumore e' chiaro in V), 'two' = pixel entro media +- k dev. std.
-%     seedRadiusMM   raggio dell'intorno dei semi da cui si stimano media e dev. std. (mm)
-%     openMM         raggio dell'apertura (mm; 0 = non applicata)
-%     closeMM        raggio della chiusura (mm; 0 = non applicata)
-%     fill           riempimento dei buchi (true/false)
-%     conn           connettivita' del region growing (4 o 8)
-%     perSeed        (opzionale) true = soglia e crescita separate per ogni seme, poi unione
-%     seedFallback   (opzionale) true = un seme che cade su un pixel sotto soglia e' sostituito dai
-%                    pixel sopra soglia entro seedRadiusMM (altrimenti la crescita non parte)
-%     roiRef         (opzionale) maschera logica: la ROI copre anche il suo riquadro
-%   mask  : maschera logica grande come I2
-%   box   : riquadro della ROI [x0 x1 y0 y1] (per ritagliare le figure)
-%   steps : immagini intermedie nella ROI, per le figure: roi (normalizzata e filtrata),
-%           threshold (maschera sogliata), grown (region growing prima dell'apertura)
-%           (vuote con perSeed)
-    [nx, ny] = size(I2);
-    pxmm = mean(sp(1:2));
+%   I2    : 2D slice (double)
+%   seeds : N x 2 [row column] seeds inside the tumour, or a binary mask of the size of I2
+%           (propagation: the region is both the seed and the intensity sample)
+%   sp    : pixel spacing [sx sy] (mm)
+%   P     : parameters (final values in methodConfig)
+%     roiMM          side of the square ROI (mm); with several seeds it covers all of them + roiMM/2
+%     sigmaMM        Gaussian sigma (mm; 0 = no filter)
+%     method         'otsu' (global threshold in the ROI) | 'adaptive' (mean and std near the seeds)
+%     sided, k       'adaptive' only: 'one' = pixels not darker than mean - k std (the tumour is
+%                    bright in V), 'two' = pixels within mean +- k std
+%     seedRadiusMM   radius of the seed neighbourhood used for mean and std (mm)
+%     openMM         opening radius (mm; 0 = none)
+%     closeMM        closing radius (mm; 0 = none)
+%     fill           fill holes (true/false)
+%     conn           region-growing connectivity (4 or 8)
+%     perSeed        (optional) true = separate threshold and growth per seed, then union
+%     seedFallback   (optional) true = a seed below the threshold is replaced by the pixels above
+%                    it within seedRadiusMM (otherwise nothing grows)
+%     roiRef         (optional) binary mask whose bounding box the ROI must also cover
+%   mask  : binary mask of the size of I2
+%   box   : ROI bounding box [x0 x1 y0 y1]
+%   steps : intermediate images in the ROI: roi (normalised and filtered), threshold,
+%           grown (region before the opening); empty with perSeed
+    pxmm = mean(sp(1:2)); % pixel size (mm), to convert mm to pixels
+    % true in propagation: the seed is a mask, not points
     maskMode = islogical(seeds) && isequal(size(seeds), size(I2));
-    if maskMode, [px, py] = find(seeds); pts = [px py]; else, pts = seeds; end
-
-    % ---- 1. ROI quadrata attorno ai semi (e alla maschera P.roiRef, se data) ----
-    boxPts = pts;
-    if isfield(P, 'roiRef') && ~isempty(P.roiRef) && any(P.roiRef(:))
-        [rx, ry] = find(P.roiRef); boxPts = [rx ry; pts];
-    end
-    hx = round(P.roiMM / sp(1) / 2);  hy = round(P.roiMM / sp(2) / 2);
-    x0 = max(min(boxPts(:, 1)) - hx, 1); x1 = min(max(boxPts(:, 1)) + hx, nx);
-    y0 = max(min(boxPts(:, 2)) - hy, 1); y1 = min(max(boxPts(:, 2)) + hy, ny);
-    roi = I2(x0:x1, y0:y1);
-    s = pts - [x0 - 1, y0 - 1];                              % semi nelle coordinate della ROI
-
-    % ---- 2. normalizzazione robusta e filtro gaussiano ----
-    lo = prctile(roi(:), 1); hi = prctile(roi(:), 99);
-    rn = min(max((roi - lo) / (hi - lo + eps), 0), 1);
-    if P.sigmaMM > 0, rn = imgaussfilt(rn, P.sigmaMM / pxmm); end
-
-    % ---- 3. soglia, region growing e apertura: tutti i semi insieme, oppure seme per seme ----
-    perSeed = ~maskMode && isfield(P, 'perSeed') && P.perSeed && size(s, 1) > 1;
-    if maskMode
-        seedIm = seeds(x0:x1, y0:y1);
-        M = thresholdMask(rn, seedIm, P, pxmm, true);
-        [G, grown] = growAndOpen(seedIm, M, P, pxmm);
-    elseif ~perSeed
-        seedIm = false(size(rn)); seedIm(sub2ind(size(rn), s(:, 1), s(:, 2))) = true;
-        M = thresholdMask(rn, seedIm, P, pxmm, false);
-        [G, grown] = growAndOpen(fallbackSeeds(seedIm, M, P, pxmm), M, P, pxmm);
+    if maskMode % propagation: the marker is the previous mask
+        [px, py] = find(seeds); % all the pixels of the marker
+        pts = [px py];
     else
-        G = false(size(rn)); M = []; grown = [];
-        for q = 1:size(s, 1)
-            sq = false(size(rn)); sq(s(q, 1), s(q, 2)) = true;
-            Mq = thresholdMask(rn, sq, P, pxmm, false);
-            G = G | growAndOpen(fallbackSeeds(sq, Mq, P, pxmm), Mq, P, pxmm);
+        pts = seeds; % the clicked points
+    end
+
+    % ---- 1. ROI around the seeds, contrast stretching and Gaussian filter ----
+    [rn, box, s, seedIm] = normalizeROI(I2, pts, sp, P);
+
+    % ---- 2. threshold, region growing and opening: all seeds together, or one at a time ----
+    % separate growth only if requested, with several point seeds
+    perSeed = ~maskMode && isfield(P, 'perSeed') && P.perSeed && size(s, 1) > 1;
+    if ~perSeed % final method: all the seeds together
+        M = thresholdMask(rn, seedIm, P, pxmm, maskMode); % mean and std near the seeds, or on the marker
+        if ~maskMode % point seeds: replace the dark ones
+            seedIm = fallbackSeeds(seedIm, M, P, pxmm);
+        end
+        grown = imreconstruct(seedIm & M, M, P.conn); % region growing: part of M connected to the seeds
+        G = openRegion(grown, seedIm, P, pxmm);
+    else
+        G = false(size(rn));
+        M = [];
+        grown = [];
+        for q = 1:size(s, 1) % one seed at a time
+            sq = false(size(rn));
+            sq(s(q, 1), s(q, 2)) = true; % image with this seed only
+            Mq = thresholdMask(rn, sq, P, pxmm, false); % threshold of this seed
+            sq = fallbackSeeds(sq, Mq, P, pxmm);
+            G = G | openRegion(imreconstruct(sq & Mq, Mq, P.conn), sq, P, pxmm); % union of the regions
         end
     end
 
-    % ---- 4. chiusura e riempimento dei buchi sul risultato complessivo ----
-    rc = round(P.closeMM / pxmm);
-    if rc >= 1, G = imclose(G, strel('disk', rc, 0)); end
-    if P.fill, G = imfill(G, 'holes'); end
-    mask = false(nx, ny); mask(x0:x1, y0:y1) = G;
-    box = [x0 x1 y0 y1];
-    steps = struct('roi', rn, 'threshold', M, 'grown', grown);
-end
-
-function M = thresholdMask(rn, seedIm, P, pxmm, useRegion)
-% Soglia: Otsu sulla ROI, oppure intervallo attorno alla media del tessuto vicino ai semi.
-% useRegion = true: il campione e' la regione-seme stessa (propagazione), non un disco attorno ai semi.
-    switch P.method
-        case 'otsu'
-            t = graythresh(rn);
-            M = rn > t;
-        case 'adaptive'
-            if useRegion
-                nb = seedIm;
-            else
-                r  = max(round(P.seedRadiusMM / pxmm), 1);
-                nb = imdilate(seedIm, strel('disk', r, 0));
-            end
-            mu = mean(rn(nb)); sd = max(std(rn(nb)), 0.01);
-            if strcmp(P.sided, 'two')
-                M = abs(rn - mu) <= P.k * sd;
-            else
-                M = rn >= mu - P.k * sd;          % tumore chiaro: tutto cio' che non e' piu' scuro
-            end
+    % ---- 3. closing and hole filling on the union ----
+    rc = round(P.closeMM / pxmm); % closing radius in pixels
+    if rc >= 1 % closing (not used in the final method)
+        G = imclose(G, strel('disk', rc, 0));
     end
-end
-
-function s = fallbackSeeds(s, M, P, pxmm)
-% Un seme che cade su un pixel piu' scuro della soglia (rumore, zona necrotica) non fa crescere
-% nulla e il paziente resta vuoto. Con P.seedFallback quel seme e' sostituito dai pixel sopra soglia
-% entro seedRadiusMM; i semi sopra soglia restano come sono.
-    if ~(isfield(P, 'seedFallback') && P.seedFallback), return; end
-    dark = s & ~M;
-    if any(dark(:))
-        r = max(round(P.seedRadiusMM / pxmm), 1);
-        s = (s & M) | (imdilate(dark, strel('disk', r, 0)) & M);
+    if P.fill % holes inside the region become tumour
+        G = imfill(G, 'holes');
     end
-end
-
-function [G, grown] = growAndOpen(seedIm, M, P, pxmm)
-% Region growing = ricostruzione morfologica dei semi dentro la maschera sogliata; poi apertura.
-% grown = regione prima dell'apertura.
-    G = imreconstruct(seedIm & M, M, P.conn); grown = G;
-    ro = round(P.openMM / pxmm);
-    if ro >= 1 && any(G(:))
-        se = strel('disk', ro, 0);
-        G2 = imopen(G, se);
-        mk = imdilate(seedIm, se) & G2;          % riparte dai semi: taglia i "ponti" verso altri tessuti
-        if any(mk(:)), G = imreconstruct(mk, G2, P.conn); end   % se l'apertura cancella tutto, si tiene G
-    end
+    mask = false(size(I2)); % back from the ROI to the whole slice
+    mask(box(1):box(2), box(3):box(4)) = G;
+    steps = struct('roi', rn, 'threshold', M, 'grown', grown); % intermediate images for the figures
 end

@@ -1,14 +1,15 @@
-% MAIN  Riproduce tutti gli esperimenti in ordine (eseguire dalla cartella gcm_project).
-%   Prima vanno preparati i dati con gli script Python (README.md, sezione Data). Tempo totale: circa mezz'ora.
-%   Per provare solo il metodo finale: checkPipeline (circa 1 minuto).
+% MAIN  Run all experiments in order, from the repository root (about 30 minutes).
+%   Prepare the data first (README.md, Data). Writes CSV and .mat files to results/;
+%   then draw the figures with: python utils/make_figures.py
+%   and write the summary tables with: python utils/make_summary.py
+%   Quick check of the final method only: checkPipeline (about 1 minute).
 addpath('src', 'experiments');
-checkPipeline;
-compareModalities;           % quale sequenza RM usare (V, T2_FS, ADC)
-tuneStartSlice;              % soglia e morfologia sulla slice di partenza, un seme
-tuneMultiSeed;               % un seme per ogni pezzo del tumore
-tunePropagation;             % propagazione tra slice: v1 e v2 (metodo finale)
-ablationRobustness("dev");   % contributo di ogni passo, robustezza, casi di errore
-ablationRobustness("test");  % lo stesso sul test, metodo finale senza tarature
-analyzeTest;                 % valutazione finale sul test
-renderTestCases3D;           % figura 3D dei casi migliore, mediano e peggiore
-plotPipelineSteps;           % figura dei passi del metodo su un paziente dev (relazione)
+compareModalities;           % which MRI sequence (V, T2_FS, ADC)
+tuneStartSlice;              % threshold and morphology on the start slice, one seed
+tuneMultiSeed;               % one seed per piece of the tumour
+tunePropagation;             % propagation between slices: v1 and v2 (final)
+ablationRobustness("dev");   % contribution of each step, robustness, failures
+checkPipeline;               % needs ablation_per_patient.csv from the line above
+ablationRobustness("test");  % same on the test set, no tuning
+analyzeTest;                 % final evaluation on the test set
+pipelineSteps;               % intermediate steps on one development patient (Fig. 2)

@@ -1,18 +1,23 @@
 function G = paramGrid(base, varargin)
-%PARAMGRID Griglia di parametri: tutte le combinazioni dei valori dati, come array di struct.
+%PARAMGRID Parameter grid: every combination of the given values, as a struct array.
 %   G = paramGrid(base, 'k', [1 2], 'method', {'otsu', 'adaptive'})
-%   parte da base e assegna ai campi elencati ogni combinazione di valori (testo in una cella).
-%   L'ordine e' quello di cicli for annidati: il primo campo e' il ciclo esterno, l'ultimo varia
-%   piu' in fretta. A parita' di Dice vince la prima configurazione, quindi l'ordine conta.
-    names = varargin(1:2:end); vals = varargin(2:2:end);
-    n = cellfun(@numel, vals);
-    G = repmat(base, 1, prod(n));
-    for g = 1:prod(n)
-        sub = cell(1, numel(n));
-        [sub{end:-1:1}] = ind2sub(fliplr(n), g);   % l'ultimo campo e' l'indice che varia piu' in fretta
-        for f = 1:numel(names)
+%   Starts from base and sets the listed fields to each combination (text values in a cell).
+%   Order is that of nested for loops: the last field varies fastest. Ties in Dice are won by
+%   the first configuration, so the order matters.
+    names = varargin(1:2:end); % odd arguments: field names
+    vals = varargin(2:2:end); % even arguments: values to try
+    n = cellfun(@numel, vals); % number of values of each field
+    G = repmat(base, 1, prod(n)); % one copy of base per combination
+    for g = 1:prod(n) % fill combination g
+        sub = cell(1, numel(n)); % index of the value of each field
+        [sub{end:-1:1}] = ind2sub(fliplr(n), g); % last field varies fastest
+        for f = 1:numel(names) % set every field
             v = vals{f};
-            if iscell(v), G(g).(names{f}) = v{sub{f}}; else, G(g).(names{f}) = v(sub{f}); end
+            if iscell(v) % text values are in a cell, numbers in a vector
+                G(g).(names{f}) = v{sub{f}}; 
+            else
+                G(g).(names{f}) = v(sub{f}); 
+            end
         end
     end
 end

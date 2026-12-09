@@ -44,8 +44,15 @@ The full report is [`report.pdf`](report.pdf).
 
 - MATLAB (developed with R2026b) with the Image Processing Toolbox. The Statistics and Machine Learning
   Toolbox is not needed: the bootstrap is implemented in `src/`.
-- Python 3 with the packages in [`python_tools/requirements.txt`](python_tools/requirements.txt), only to
-  extract the data from the archive.
+- Python 3 with the packages in [`utils/requirements.txt`](utils/requirements.txt), to extract the data
+  from the archive and to draw the figures. MATLAB does only the computation; Python never re-runs the method.
+  Install them once, from the repository root (optionally inside a virtual environment):
+
+  ```
+  python -m venv .venv                         # optional; then .venv\Scripts\activate (Windows)
+                                               # or source .venv/bin/activate (Linux, macOS)
+  python -m pip install -r utils/requirements.txt
+  ```
 
 ## Data
 
@@ -55,8 +62,8 @@ repository. It is described in Liang et al., *HWA-UNETR* (arXiv:2505.10464); see
 Place the archive as `GCM2025.zip` in the parent folder of this repository, then run from the repository root:
 
 ```
-python python_tools/extract_subset.py ../GCM2025.zip . dev V,T2_FS,ADC manifest/split_final.csv split_final
-python python_tools/extract_subset.py ../GCM2025.zip . test V manifest/split_final.csv split_final
+python utils/extract_subset.py ../GCM2025.zip . dev V,T2_FS,ADC manifest/split_final.csv split_final
+python utils/extract_subset.py ../GCM2025.zip . test V manifest/split_final.csv split_final
 ```
 
 `extract_subset.py` copies only the needed volumes into `data/<split>/<id>/`, without extracting the whole
@@ -72,13 +79,26 @@ reproduce the results.
 
 ## Setup and execution
 
-All commands run in MATLAB from the repository root.
+All commands run from the repository root. In MATLAB:
 
 ```matlab
-main            % runs all experiments in order (about 30 minutes);
-                % tables and figures go to results/<experiment>/
-checkPipeline   % after main: checks in about 1 minute that the method still reproduces
+main            % runs all experiments in order (about 30 minutes); tables (CSV) and the
+                % masks needed by the figures (.mat) go to results/<experiment>/
+checkPipeline   % checks in about 1 minute that the method still reproduces
                 % the saved development results; useful after any change to the code
+```
+
+Then, in a terminal, the figures of the report (one PNG per panel in `results/<experiment>/panels/`):
+
+```
+python utils/make_figures.py
+```
+
+and the summary of all the results, five short tables in `results/summary/` (main results, ablation, choices made
+on the development set, robustness, one row per test patient):
+
+```
+python utils/make_summary.py            # for Excel with Italian settings; --english for comma-separated files
 ```
 
 To segment one patient with the final configuration:
@@ -93,8 +113,10 @@ diceCoef(M, S)                      % volumetric Dice with the expert mask
 `demo.m` shows the method on one development patient, one section at a time (Ctrl+Enter); right-click it
 and choose "Open as Live Script" to run it as a notebook. It covers:
 
-1. the method step by step: seed placement, normalisation, adaptive threshold (with its histogram),
-   region growing, opening, one propagation step and the whole volume in 3D;
+1. the method step by step, in the order of the report: choice of the sequence, seed placement, ROI and
+   normalisation, seed-adaptive threshold (with its histogram), region growing, opening and hole filling,
+   one propagation step, the whole propagation with its stopping rules, and the 3D result. Each section
+   calls the functions of `src/` used in the experiments; the functions inside `demo.m` only draw figures and windows;
 2. seeds placed by clicking on the slice, as an operator would, instead of taking them from the expert mask;
 3. two sliders for the threshold parameter k and the opening radius, to see their effect on the start slice.
 
@@ -108,17 +130,19 @@ The parameters of the method are in `src/methodConfig.m`. The experiments called
 | `tunePropagation` | how to propagate the mask between slices (unconstrained and constrained)? |
 | `ablationRobustness` | how much does each step contribute, and how robust is the method? |
 | `analyzeTest` | results on the test set: along the tumour, pixel size, volumes |
-| `renderTestCases3D`, `plotPipelineSteps` | figures of the report |
+| `pipelineSteps` | intermediate steps of the method on one development patient (Fig. 2) |
 
 ## Repository structure
 
 ```
 main.m, checkPipeline.m   full run and quick check
 demo.m                    interactive demo of the method on one patient
-src/                      the method (segmentCase, segmentSlice, propagateVolume, methodConfig, ...)
-                          and the shared tools (metrics, bootstrap, I/O, figures)
-experiments/              one experiment per file, run by main.m
-python_tools/             data preparation only: extraction from the archive, manifest, initial split
+src/                      the method (segmentCase, segmentSlice, propagateVolume, methodConfig, ...), its single steps
+                          (normalizeROI, thresholdMask, fallbackSeeds, openRegion, propagateStep)
+                          and the shared tools (metrics, bootstrap, I/O)
+experiments/              one experiment per file, run by main.m: computation only, CSV and .mat
+utils/                    Python utilities: data preparation (extraction from the archive, manifest,
+                          initial split), figures (make_figures.py) and summary tables (make_summary.py)
 manifest/                 split used in the report and list of the files in the archive
 report.pdf, assets/       the report and its pages as images
 ```
